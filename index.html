@@ -390,7 +390,7 @@ function guardaAbono(pid){var p=D.pagadores.filter(function(x){return x.id===pid
   api({a:'pago',pagador:pid,plan:p.plan,monto:mo,metodo:met,fechaPago:f,inicio:f,espera:0,extra:{abonoDe:p.saldo.id,quien:quienSel}}).then(function(r){
     if(r&&r.pendiente)pintar();
     toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.falta>0?'Abono registrado · aún falta '+clp(r.falta):'Abono registrado · pago completo ✓',4000);setTimeout(cargar,3000)})
-  .catch(function(e){toast('No se registró: '+e.message,4000)})}
+  .catch(function(e){toast('No se registró: '+e.message+' · Antes de reintentar, revisa 05_PAGOS para no duplicar.',15000)})}
 function selEsp(b,v){espSel=v;Array.prototype.forEach.call(b.parentNode.children,function(x){x.className='opt'});b.className='opt on';$('piw').style.display=v?'none':''}
 function pagoForm(p,nuevo){var pid=p.id;cerrar();met='Transferencia';parSel=0;
   if(p.saldo&&!nuevo){abrir('<h3>Pago de '+esc(p.nombre)+'</h3><p>Tiene un pago parcial pendiente: pagado '+clp(p.saldo.pagado)+' de '+clp(p.saldo.total)+'.</p>'+
@@ -418,7 +418,7 @@ function guardaPago(pid){var pl=$('pp').value,mo=$('pm').value,f=$('pf').value,i
   api({a:'pago',pagador:pid,plan:pl,monto:mo,metodo:met,fechaPago:f,inicio:i||f,espera:es?1:0,extra:ex}).then(function(r){
     if(r&&r.pendiente)pintar();
     toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.parcial?'Pago parcial registrado · falta '+clp(r.falta)+(r.espera?' · en espera':''):r==='espera'?'Pago registrado · en espera hasta que termine el plan actual':'Pago registrado',4000);setTimeout(cargar,3000)})
-  .catch(function(e){toast('No se registró: '+e.message,4000)})}
+  .catch(function(e){toast('No se registró: '+e.message+' · Antes de reintentar, revisa 05_PAGOS para no duplicar.',15000)})}
 
 /* ---------- Nuevo cliente (anamnesis) ---------- */
 var EV=[['Movilidad',[['sentadilla','Sentadilla (con y sin elevación)'],['estocada','Estocada reversa (con y sin vara)'],['bisagra','Bisagra de cadera (simular RDL con vara)'],['hombros','Movilidad de hombros (sentadilla isométrica en pared)'],['sentBrazos','Sentadilla con brazos a la altura de las orejas']]],
