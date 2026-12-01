@@ -93,7 +93,7 @@ input,select{width:100%;font-family:inherit;font-size:16px;padding:12px;border:1
 .check input{width:22px;height:22px;accent-color:var(--o)}
 .vacio{text-align:center;color:var(--g);padding:48px 16px}
 .vacio strong{display:block;font-size:20px;color:var(--t);margin-bottom:4px}
-#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--k);color:#fff;padding:11px 18px;border-radius:14px;font-size:14px;display:none;z-index:20;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--k);color:#fff;padding:11px 18px;border-radius:14px;font-size:14px;display:none;z-index:20;width:max-content;max-width:90vw;text-align:center}
 .carga{color:var(--g);padding:32px 0;text-align:center}
 a.lnk{color:var(--o);font-weight:600;font-size:14px;text-decoration:none}
 .conf{padding:calc(40px + env(safe-area-inset-top)) 24px 40px;background:var(--k);min-height:100vh;color:#fff}
@@ -136,12 +136,16 @@ textarea{width:100%;font-family:inherit;font-size:16px;padding:12px;border:1px s
 .cand.on{border-color:var(--o);box-shadow:0 0 0 2px var(--o) inset}
 .cand small{display:block;color:var(--g);font-size:12px}
 
+#sync{display:none;position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:4;padding:10px 12px;border-radius:12px;border:1px solid #d9a300;background:#fff6d6;color:#6b4e00;font:inherit;font-size:13px}
+#sync.on{display:block}#sync.rev{border-color:#d33;background:#fdecec;color:#9b1c1c}
+main{padding-bottom:150px}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <div class="capa" id="capa" onclick="if(event.target===this)cerrar()"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status"></div>
+<script src="offline.js"></script>
 <script>
 var CFG={u:localStorage.getItem('inmov_u')||'',k:localStorage.getItem('inmov_k')||''};
 var D=null,vista='hoy',fecha=new Date(),rpe=null,parcial=false,met='Transferencia';
@@ -158,9 +162,6 @@ function checkin(){
     .catch(function(){toast('No pude copiarlo, pero va escrito en WhatsApp',2500);setTimeout(abrirWsp,900)});
   else abrirWsp()}
 function toast(t,ms){var e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(window._t);window._t=setTimeout(function(){e.style.display='none'},ms||2200)}
-function api(body){body.k=CFG.k;return fetch(CFG.u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
-  .then(function(r){return r.json()}).then(function(j){if(!j.ok)throw new Error(j.error);return j.data})}
-
 /* ---------- Configuración inicial ---------- */
 function pantallaConf(msg){
   $('app').innerHTML='<div class="conf"><img src="logo-blanco.png" alt="INMOV"><p>Conecta la app con tu planilla. Esto se hace una sola vez.</p>'+
@@ -181,11 +182,12 @@ function iniciar(){
   $('app').innerHTML='<header><div class="top"><div class="logo"><img src="logo-blanco.png" alt="INMOV"></div><button class="ref" aria-label="Actualizar" onclick="refrescar()">↻</button></div>'+
   '<div class="dia" id="dia"><h1 id="titulo"></h1><div class="flechas"><button class="mas-dia" aria-label="Opciones del día" onclick="menuDia()">⋯</button><button aria-label="Día anterior" onclick="mover(-1)">‹</button><button aria-label="Día siguiente" onclick="mover(1)">›</button></div></div>'+
   '<div class="res" id="res"></div></header><main id="main"><div class="carga">Cargando…</div></main>'+
+  '<button id="sync" onclick="verPendientes()"></button>'+
   '<nav><button id="n-hoy" class="on" onclick="ver(\'hoy\')"><span class="ic">✓</span>Sesiones</button>'+
   '<button id="n-pag" onclick="ver(\'pag\')"><span class="ic">$</span>Pagos</button>'+
   '<button id="n-ale" onclick="ver(\'ale\')"><span class="ic">!</span>Alertas<span id="nb"></span></button>'+
   '<button id="n-nue" onclick="ver(\'nue\')"><span class="ic">+</span>Nuevo</button></nav>';
-  pintaTitulo();cargar();
+  pintaTitulo();pintaEstado();cargar();subir();
 }
 function pintaTitulo(){
   var t=$('titulo');if(!t)return;
@@ -202,7 +204,7 @@ function pintaTitulo(){
 function mover(n){
   if(vista==='sem'){semRef.setDate(semRef.getDate()+7*n);pintaTitulo();cargarSem();return}
   if(vista==='mes'){mesRef=new Date(mesRef.getFullYear(),mesRef.getMonth()+n,1);pintaTitulo();cargarMes();return}
-  fecha.setDate(fecha.getDate()+n);pintaTitulo();$('main').innerHTML='<div class="carga">Cargando…</div>';cargar()}
+  fecha.setDate(fecha.getDate()+n);D=null;pintaTitulo();$('main').innerHTML='<div class="carga">Cargando…</div>';cargar()}
 var nCarga=0;
 function refrescar(){var b=document.querySelector('.ref');if(b)b.className='ref gira';
   var fin=function(m){if(b)b.className='ref';if(m)toast(m,2000)};
@@ -210,7 +212,7 @@ function refrescar(){var b=document.querySelector('.ref');if(b)b.className='ref 
   if(vista==='sem'){cargarSem();setTimeout(function(){fin('Actualizado')},900);return}
   if(vista==='mes'){cargarMes();setTimeout(function(){fin('Actualizado')},900);return}
   if(vista==='hoy')$('main').innerHTML='<div class="carga">Actualizando…</div>';
-  var f0=iso(fecha);api({a:'datos',fecha:f0}).then(function(d){if(f0===iso(fecha)){D=limpiar(d);if(vista!=='nue')pintar();else{var n=D.alertas.length;$('nb').innerHTML=n?'<span class="badge">'+n+'</span>':''}}fin('Actualizado')})
+  var f0=iso(fecha);api({a:'datos',fecha:f0}).then(function(d){if(f0===iso(fecha)){D=limpiar(d);if(vista!=='nue')pintar();else{var n=D.alertas.length;$('nb').innerHTML=n?'<span class="badge">'+n+'</span>':''}}fin(d._guardado?'Sin internet: ves lo guardado':'Actualizado');subir()})
   .catch(function(e){fin('Sin conexión: '+e.message);if(vista==='hoy')pintar()})}
 /* Avisos que no quieres ver: "Preparar cierre" del bloque */
 function limpiar(d){if(!d||!d.alertas)return d;
@@ -218,7 +220,9 @@ function limpiar(d){if(!d||!d.alertas)return d;
   return d}
 function cargar(){
   var n=++nCarga; /* si cambias de día rápido, solo vale la última respuesta */
-  api({a:'datos',fecha:iso(fecha)}).then(function(d){if(n!==nCarga)return;D=limpiar(d);pintar()}).catch(function(e){
+  var q={a:'datos',fecha:iso(fecha)},g=copiaDe(q);
+  if(g){D=limpiar(conPendientes(q,g));if(vista!=='nue')pintar()}
+  api(q).then(function(d){if(n!==nCarga)return;D=limpiar(d);if(vista!=='nue')pintar();if(!d._guardado)preparar()}).catch(function(e){
     if(n!==nCarga)return;
     if(/Clave/.test(e.message)){pantallaConf('La clave cambió. Ingresa la nueva.');return}
     $('main').innerHTML='<div class="vacio"><strong>Sin conexión</strong>'+esc(e.message)+'<br><br><button class="sec" onclick="cargar()">Reintentar</button></div>'})
@@ -252,7 +256,7 @@ function pintar(){
   if(vista==='sem'){pintaSem();return}
   if(vista==='mes'){pintaMes();return}
   if(vista==='pag'){$('res').textContent='Toca un cliente para registrar su pago';h+='<div class="acts" style="margin:14px 0 4px"><button onclick="ver(\'mes\')">Ver resumen del mes</button></div>';
-    D.pagadores.forEach(function(p){h+='<button class="pg" onclick="pago(\''+p.id+'\')"><div><div class="nm">'+esc(p.nombre)+'</div><div class="sub">'+(num(p.restantes)?'Quedan '+p.restantes+' sesiones':'Plan online')+(p.vence?', referencia '+esc(p.vence):'')+(p.espera?' · <b>pago adelantado en espera</b>':'')+(p.saldo?' · <b style="color:var(--r)">falta '+clp(p.saldo.falta)+'</b>':'')+'</div>'+tag(p.pago)+'</div><span class="mas">+</span></button>'})}
+    D.pagadores.forEach(function(p){h+='<button class="pg" onclick="pago(\''+p.id+'\')"><div><div class="nm">'+esc(p.nombre)+'</div><div class="sub">'+(num(p.restantes)?'Quedan '+p.restantes+' sesiones':'Plan online')+(p.vence?', referencia '+esc(p.vence):'')+(p.espera?' · <b>pago adelantado en espera</b>':'')+(cola().some(function(o){return o.body.a==='pago'&&o.body.pagador===p.id})?' · <b>⏳ pago por subir</b>':'')+(p.saldo?' · <b style="color:var(--r)">falta '+clp(p.saldo.falta)+'</b>':'')+'</div>'+tag(p.pago)+'</div><span class="mas">+</span></button>'})}
   if(vista==='ale'){$('res').textContent=n?n+(n===1?' cliente':' clientes'):'';
     if(!n)h='<div class="vacio"><strong>Todo al día</strong>No hay renovaciones, cierres ni ausencias pendientes.</div>';
     else D.alertas.forEach(function(a){
@@ -304,7 +308,7 @@ function cambiarDia(id){var c=cli(id);
 function guardaMover(id){var f=$('mvf').value,h=$('mvh').value;if(!f){toast('Elige el nuevo día',3000);return}
   if(f===iso(fecha)){toast('Elige un día distinto',3000);return}
   cerrar();var c=cli(id);c.movidaA=f;c.movidaHora=h;pintar();toast('Guardando…',8000);
-  api({a:'mover',id:id,fecha:iso(fecha),nueva:f,hora:h}).then(function(){toast('Cambio guardado');setTimeout(cargar,1500)})
+  api({a:'mover',id:id,fecha:iso(fecha),nueva:f,hora:h}).then(function(r){toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':'Cambio guardado',3000);setTimeout(cargar,1500)})
   .catch(function(e){c.movidaA='';pintar();toast('No se guardó: '+e.message,4000)})}
 function quitarMover(id){toast('Deshaciendo…',8000);api({a:'quitarMover',id:id,fecha:iso(fecha)}).then(function(){var c=cli(id);c.movidaA='';pintar();toast('Deshecho');setTimeout(cargar,1500)})
   .catch(function(e){toast(e.message,4000)})}
@@ -327,7 +331,7 @@ var semRef=new Date(),SEM=null,nSem=0,mesRef=new Date(),MES=null,nMes=0;
 function lunesDe(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
 function cargarSem(){var n=++nSem;SEM=null;pintaSem();api({a:'semana',fecha:iso(semRef)}).then(function(d){if(n!==nSem)return;SEM=d;if(vista==='sem')pintaSem()}).catch(function(e){if(n!==nSem||vista!=='sem')return;
   $('main').innerHTML='<div class="vacio"><strong>No se pudo cargar</strong>'+esc(e.message)+'<br><br><button class="sec" onclick="cargarSem()">Reintentar</button></div>'})}
-function irDia(f){var p=f.split('-');fecha=new Date(+p[0],+p[1]-1,+p[2]);ver('hoy');$('main').innerHTML='<div class="carga">Cargando…</div>';cargar()}
+function irDia(f){var p=f.split('-');fecha=new Date(+p[0],+p[1]-1,+p[2]);D=null;ver('hoy');$('main').innerHTML='<div class="carga">Cargando…</div>';cargar()}
 function pintaSem(){if(!SEM){$('res').textContent='';$('main').innerHTML='<div class="carga">Cargando…</div>';return}
   var h='',tot=0,hoyS=iso(new Date());
   SEM.dias.forEach(function(d){var p=d.fecha.split('-'),dt=new Date(+p[0],+p[1]-1,+p[2]);
@@ -363,7 +367,7 @@ function memos(){try{return JSON.parse(localStorage.getItem('inmov_min')||'{}')}
 function memoSet(id,t){try{var m=memos(),k=id+'|'+iso(fecha);if(t)m[k]=t;else delete m[k];localStorage.setItem('inmov_min',JSON.stringify(m))}catch(e){}}
 function memo(c){if(c.hoy!=='Asistió parcial')return '';var t=memos()[c.id+'|'+iso(fecha)];return t?' · '+t:''}
 function enviar(id,estado,r,ex){cerrar();var c=cli(id);c.hoy=estado;memoSet(id,ex&&ex.min?ex.min+' min '+(ex.tipo==='tarde'?'tarde':'antes'):'');pintar();toast('Guardando…',8000);
-  api({a:'sesion',id:id,estado:estado+(ex&&ex.min?'|'+ex.tipo+'|'+ex.min:''),rpe:r,fecha:iso(fecha),extra:ex?{dolor:ex.dolor||null,nota:ex.nota||''}:null}).then(function(){toast('Guardado');setTimeout(cargar,2500)})
+  api({a:'sesion',id:id,estado:estado+(ex&&ex.min?'|'+ex.tipo+'|'+ex.min:''),rpe:r,fecha:iso(fecha),extra:ex?{dolor:ex.dolor||null,nota:ex.nota||''}:null}).then(function(r){toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':'Guardado',3000);setTimeout(cargar,2500)})
   .catch(function(e){c.hoy='';pintar();toast('No se guardó: '+e.message,4000)})}
 function deshacer(id){toast('Deshaciendo…',8000);api({a:'deshacer',id:id,fecha:iso(fecha)}).then(function(){cli(id).hoy='';pintar();toast('Deshecho');setTimeout(cargar,2500)})
   .catch(function(e){toast(e.message,4000)})}
@@ -384,7 +388,8 @@ function abonoForm(pid){var p=D.pagadores.filter(function(x){return x.id===pid})
 function guardaAbono(pid){var p=D.pagadores.filter(function(x){return x.id===pid})[0],mo=$('am').value,f=$('af').value;
   if(!mo||!f){toast('Completa el monto y la fecha');return}cerrar();toast('Registrando abono…',8000);
   api({a:'pago',pagador:pid,plan:p.plan,monto:mo,metodo:met,fechaPago:f,inicio:f,espera:0,extra:{abonoDe:p.saldo.id,quien:quienSel}}).then(function(r){
-    toast(r&&r.falta>0?'Abono registrado · aún falta '+clp(r.falta):'Abono registrado · pago completo ✓',4000);setTimeout(cargar,3000)})
+    if(r&&r.pendiente)pintar();
+    toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.falta>0?'Abono registrado · aún falta '+clp(r.falta):'Abono registrado · pago completo ✓',4000);setTimeout(cargar,3000)})
   .catch(function(e){toast('No se registró: '+e.message,4000)})}
 function selEsp(b,v){espSel=v;Array.prototype.forEach.call(b.parentNode.children,function(x){x.className='opt'});b.className='opt on';$('piw').style.display=v?'none':''}
 function pagoForm(p,nuevo){var pid=p.id;cerrar();met='Transferencia';parSel=0;
@@ -411,7 +416,8 @@ function guardaPago(pid){var pl=$('pp').value,mo=$('pm').value,f=$('pf').value,i
   var ex=parSel?{parcial:1,total:tt,quien:quienSel}:null;
   cerrar();toast('Registrando pago…',8000);
   api({a:'pago',pagador:pid,plan:pl,monto:mo,metodo:met,fechaPago:f,inicio:i||f,espera:es?1:0,extra:ex}).then(function(r){
-    toast(r&&r.parcial?'Pago parcial registrado · falta '+clp(r.falta)+(r.espera?' · en espera':''):r==='espera'?'Pago registrado · en espera hasta que termine el plan actual':'Pago registrado',4000);setTimeout(cargar,3000)})
+    if(r&&r.pendiente)pintar();
+    toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.parcial?'Pago parcial registrado · falta '+clp(r.falta)+(r.espera?' · en espera':''):r==='espera'?'Pago registrado · en espera hasta que termine el plan actual':'Pago registrado',4000);setTimeout(cargar,3000)})
   .catch(function(e){toast('No se registró: '+e.message,4000)})}
 
 /* ---------- Nuevo cliente (anamnesis) ---------- */
@@ -492,7 +498,7 @@ function guardaEdicion(){var ps=NV.personas.filter(Boolean);
   var datos=JSON.parse(JSON.stringify(NV));datos.personas=ps;var e=EDIT;
   api({a:'editarAnamnesis',id:e.id,datos:datos}).then(function(r){
     try{localStorage.removeItem(nvKey())}catch(x){}
-    $('main').innerHTML='<div class="ok-box"><strong>Anamnesis de '+esc(e.nombre)+' actualizada</strong>'+(r.avisos&&r.avisos.length?'<br><br>'+r.avisos.map(esc).join('<br>'):'')+'</div><button class="sec" onclick="salirEdicion()">Volver a Sesiones</button>';
+    $('main').innerHTML='<div class="ok-box"><strong>Anamnesis de '+esc(e.nombre)+(r.pendiente?' guardada en el teléfono. Se sube cuando haya internet':' actualizada')+'</strong>'+(r.avisos&&r.avisos.length?'<br><br>'+r.avisos.map(esc).join('<br>'):'')+'</div><button class="sec" onclick="salirEdicion()">Volver a Sesiones</button>';
     EDIT=null;NV=null;cargarSilencioso()})
   .catch(function(x){toast('No se guardó: '+x.message,5000);pintaNuevo()})}
 function crearNuevo(){
@@ -505,6 +511,7 @@ function crearNuevo(){
   var datos=JSON.parse(JSON.stringify(NV));datos.personas=ps;
   api({a:'nuevo',datos:datos}).then(function(r){
     NV=nvVacio();nvGuardar();per=0;
+    if(r.pendiente){$('main').innerHTML='<div class="ok-box"><strong>'+esc(nom)+' quedó guardado en el teléfono</strong><br><br>La ficha y su carpeta se crean cuando vuelva internet. Revisa el aviso de abajo.</div><button class="sec" onclick="pintaNuevo()">Nueva anamnesis</button>';return}
     $('main').innerHTML='<div class="ok-box"><strong>'+esc(r.nombre)+' quedó creado</strong><br>'+r.ids.join(', ')+(r.grupo?' · '+r.grupo:'')+'<br><br><a href="'+esc(r.carpeta)+'" target="_blank" rel="noopener">Abrir carpeta en Drive</a></div>'+
      '<p class="nota">Ya aparece en Sesiones y Pagos. Falta registrar su primer pago y crear su MESO.</p><button class="sec" onclick="pintaNuevo()">Nueva anamnesis</button>';
     cargarSilencioso()})
@@ -530,16 +537,16 @@ function ficha(id){var c=cli(id);if(!c)return;
   if(c.estado!=='Pausa')h+='<button onclick="estado(\''+id+'\',\'Pausa\')">Pausar</button>';
   h+='<button onclick="estado(\''+id+'\',\'Inactivo\')" style="color:var(--r)">Dar de baja</button></div><button class="sec" onclick="cerrar()">Cerrar</button>';
   abrir(h)}
-function noTocaba(ids,f){toast('Guardando…',6000);api({a:'noTocaba',ids:ids.split(','),fecha:f}).then(function(){toast('Listo, no te aviso más ese día',3000);cargar()}).catch(function(x){toast(x.message,4000)})}
+function noTocaba(ids,f){toast('Guardando…',6000);api({a:'noTocaba',ids:ids.split(','),fecha:f}).then(function(r){toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':'Listo, no te aviso más ese día',3000);cargar()}).catch(function(x){toast(x.message,4000)})}
 function pago(pid){var p=D.pagadores.filter(function(x){return x.id===pid})[0];if(!p){toast('Ese cliente no tiene un plan activo',3000);return}pagoForm(p)}
 function estado(id,e){var c=cli(id),t={Activo:'reactivar',Pausa:'pausar',Inactivo:'dar de baja'}[e];
   if(!confirm('¿Quieres '+t+' a '+c.nombre+'?'+(e==='Inactivo'?'\nDejará de aparecer en la app. Su historial se conserva.':'')))return;
-  cerrar();toast('Guardando…',8000);api({a:'estado',id:id,estado:e}).then(function(r){toast(r&&r.bloque?'Listo · '+r.bloque+' pasó a En curso':'Listo',3500);cargar()}).catch(function(x){toast(x.message,4000)})}
-function extender(pg,dias){cerrar();toast('Extendiendo…',8000);api({a:'extender',pagador:pg,dias:dias}).then(function(f){toast('Plazo hasta el '+f,3000);setTimeout(cargar,2000)}).catch(function(x){toast(x.message,4000)})}
+  cerrar();toast('Guardando…',8000);api({a:'estado',id:id,estado:e}).then(function(r){toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.bloque?'Listo · '+r.bloque+' pasó a En curso':'Listo',3500);cargar()}).catch(function(x){toast(x.message,4000)})}
+function extender(pg,dias){cerrar();toast('Extendiendo…',8000);api({a:'extender',pagador:pg,dias:dias}).then(function(f){toast(f&&f.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':'Plazo hasta el '+f,3000);setTimeout(cargar,2000)}).catch(function(x){toast(x.message,4000)})}
 function menuDia(){var f=DIAS[fecha.getDay()]+' '+fecha.getDate()+'/'+(fecha.getMonth()+1);
-  abrir('<h3>Más <small style="font-size:12px;color:var(--g);font-weight:500">· app versión 24</small></h3><button class="big" onclick="cerrar();semRef=new Date(fecha.getTime());ver(\'sem\')">Ver la semana</button><button class="sec" onclick="cerrar();mesRef=new Date(fecha.getFullYear(),fecha.getMonth(),1);ver(\'mes\')">Resumen del mes</button>'+(vista!=='hoy'?'<button class="sec" onclick="cerrar()">Cerrar</button>':'<h3 style="margin-top:22px">'+f+'</h3><p>Si ese día no haces clases, márcalo. A quienes les tocaba se les alarga el plazo del plan, sin descontar nada.</p>'+
+  abrir('<h3>Más <small style="font-size:12px;color:var(--g);font-weight:500">· app versión 25</small></h3><button class="big" onclick="cerrar();semRef=new Date(fecha.getTime());ver(\'sem\')">Ver la semana</button><button class="sec" onclick="cerrar();mesRef=new Date(fecha.getFullYear(),fecha.getMonth(),1);ver(\'mes\')">Resumen del mes</button>'+(vista!=='hoy'?'<button class="sec" onclick="cerrar()">Cerrar</button>':'<h3 style="margin-top:22px">'+f+'</h3><p>Si ese día no haces clases, márcalo. A quienes les tocaba se les alarga el plazo del plan, sin descontar nada.</p>'+
   '<button class="big" onclick="marcarLibre(\'Feriado\')">Feriado</button><button class="sec" onclick="marcarLibre(\'Viaje o ausencia mía\')">Viaje o ausencia mía</button><button class="sec" onclick="marcarLibre(\'Sin clases\')">Otro motivo</button><button class="sec" onclick="cerrar()">Cancelar</button>'))}
-function marcarLibre(m){cerrar();toast('Guardando…',8000);api({a:'diaLibre',fecha:iso(fecha),motivo:m}).then(function(r){toast(r.afectados.length?'Plazos alargados: '+r.afectados.join(', '):'Día marcado',4000);cargar()}).catch(function(x){toast(x.message,4000)})}
+function marcarLibre(m){cerrar();toast('Guardando…',8000);api({a:'diaLibre',fecha:iso(fecha),motivo:m}).then(function(r){toast(r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r.afectados.length?'Plazos alargados: '+r.afectados.join(', '):'Día marcado',4000);cargar()}).catch(function(x){toast(x.message,4000)})}
 function quitarLibre(){if(!confirm('¿Sí hubo clases este día? Se revierten los plazos alargados.'))return;toast('Quitando…',8000);api({a:'quitarDiaLibre',fecha:iso(fecha)}).then(function(){toast('Listo');cargar()}).catch(function(x){toast(x.message,4000)})}
 var mesoSel='',semSel=5,MESOS=[];
 function nuevoMeso(id){var c=cli(id);mesoSel='';abrir('<h3>Nuevo MESO · '+esc(c.nombre)+'</h3><p>Buscando en su carpeta y leyendo el MESO…</p>');
@@ -559,10 +566,10 @@ function selMeso(b){var x=MESOS[+b.getAttribute('data-i')]||{};mesoSel=x.url;Arr
   if(x.semanas){semSel=x.semanas;Array.prototype.forEach.call($('msem').children,function(y){y.className=(+y.textContent===x.semanas?'on':'')})}
   if(x.inicio)$('mi').value=x.inicio;$('mleido').textContent=x.inicio||x.semanas?'Semanas y primer día leídos del MESO (SEMANA 1). Revísalos antes de guardar.':'No pude leer la fecha del MESO: escríbela tú.'}
 function guardaMeso(id){var i=$('mi').value;if(!mesoSel||!i){toast('Elige el archivo y la fecha');return}cerrar();toast('Abriendo bloque…',8000);
-  api({a:'nuevoMeso',id:id,url:mesoSel,semanas:semSel,inicio:i}).then(function(r){toast(r&&r.estado==='Planificado'?'Nuevo bloque Planificado ✓':'Nuevo bloque abierto ✓',3000);setTimeout(cargar,2500)}).catch(function(x){toast(x.message,4000)})}
+  api({a:'nuevoMeso',id:id,url:mesoSel,semanas:semSel,inicio:i}).then(function(r){toast(r&&r.pendiente?'Guardado en el teléfono. Se sube cuando haya internet':r&&r.estado==='Planificado'?'Nuevo bloque Planificado ✓':'Nuevo bloque abierto ✓',3000);setTimeout(cargar,2500)}).catch(function(x){toast(x.message,4000)})}
 
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&CFG.k&&$('main')&&vista!=='nue'&&vista!=='sem'&&vista!=='mes'){fecha=new Date();pintaTitulo();cargar()}});
-if('serviceWorker' in navigator){var swPrevio=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').catch(function(){});
+if('serviceWorker' in navigator){var swPrevio=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
   /* cuando hay una versión nueva de la app, se recarga sola (los borradores quedan guardados) */
   navigator.serviceWorker.addEventListener('controllerchange',function(){if(swPrevio&&!window._recargando){window._recargando=1;location.reload()}})}
 if(CFG.u&&CFG.k)iniciar();else pantallaConf();
