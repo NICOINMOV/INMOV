@@ -1,6 +1,6 @@
 // Copia sin conexión de INMOV. Solo toca sus propios archivos (las otras apps comparten dominio).
 const PREFIJO='inmov-';
-const C=PREFIJO+'v26';
+const C=PREFIJO+'v27';
 const ARCHIVOS=['./','./index.html','./offline.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./logo-blanco.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(ARCHIVOS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith(PREFIJO)&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

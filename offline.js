@@ -18,9 +18,11 @@ function pedir(body,ms){
   if(navigator.onLine===false){var s=new Error('Sin internet');s.red=1;s.noSalio=1;return Promise.reject(s)}
   var c=window.AbortController?new AbortController():null,t=c&&setTimeout(function(){c.abort()},ms||60000);
   return fetch(CFG.u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b),signal:c?c.signal:undefined})
-    .then(function(r){return r.json()})
-    .then(function(j){clearTimeout(t);if(!j.ok){var e=new Error(j.error);if(/lock|timeout|time out|too many|demasiad|servic/i.test(j.error))e.red=1;throw e}SIN_RED=false;return j.data},
-      function(){clearTimeout(t);SIN_RED=true;var e=new Error('Sin internet');e.red=1;throw e})}
+    .then(function(r){var st=r.status,u=String(r.url||'').split('/')[2]||'';
+      return r.text().then(function(x){try{return JSON.parse(x)}catch(e){throw new Error('Google no devolvió datos (HTTP '+st+' '+u+')')}})})
+    .then(function(j){clearTimeout(t);if(!j.ok){var e=new Error(j.error);e.detalle='El script respondió: '+j.error;if(/lock|timeout|time out|too many|demasiad|servic/i.test(j.error))e.red=1;throw e}SIN_RED=false;return j.data},
+      function(x){clearTimeout(t);SIN_RED=true;var e=new Error('Sin internet');e.red=1;
+        e.detalle=x&&x.name==='AbortError'?'Google tardó demasiado en responder':String(x&&x.message||x);throw e})}
 
 /* ---------- Copia de lo leído ---------- */
 function llave(b){return K_VER+b.a+(b.a==='datos'||b.a==='semana'?'_'+b.fecha:b.a==='resumen'?'_'+b.mes:b.id?'_'+b.id:'')}
@@ -102,9 +104,19 @@ function yaEsta(b){
 function subir(){
   if(subiendo)return subiendo;
   if(!CFG.u||!CFG.k)return Promise.resolve();
-  var subidos=0;
+  var subidos=0,saltados={};
+  function trabado(o,e){
+    cambiaOp(o.uid,{aviso:e.detalle||e.message});
+    /* Solo se salta una asistencia: las demás acciones mantienen el orden */
+    if(o.body.a!=='sesion'||navigator.onLine===false||/Clave/.test(e.message))throw e;
+    saltados[o.uid]=o.body.id;return paso()}
   function paso(){
-    var o=cola().filter(function(o){return !o.error&&!o.dudoso})[0];
+    var frenados={},o=cola().filter(function(o){
+      if(o.error||o.dudoso)return false;
+      if(saltados[o.uid]){frenados[saltados[o.uid]]=1;return false}
+      /* Tras un salto solo siguen asistencias de otras personas */
+      if(Object.keys(saltados).length&&(o.body.a!=='sesion'||frenados[o.body.id]))return false;
+      return true})[0];
     if(!o)return Promise.resolve();
     /* Pagos, extensiones, clientes y bloques nuevos: si no sabemos si llegaron, decides tú */
     if(o.intentado&&REPETIBLES.indexOf(o.body.a)<0){cambiaOp(o.uid,{dudoso:1});return paso()}
@@ -114,13 +126,14 @@ function subir(){
       if(navigator.onLine===false){var s=new Error('Sin internet');s.red=1;throw s}
       /* Antes de un envío que no se puede repetir, se confirma que hay salida a internet */
       var listo=REPETIBLES.indexOf(o.body.a)<0?pedir({a:'ping'},20000):Promise.resolve();
-      return listo.then(function(){cambiaOp(o.uid,{intentado:1});return enviarOp(o)})})}
+      return listo.then(function(){cambiaOp(o.uid,{intentado:1});return enviarOp(o)})},
+      function(e){return trabado(o,e)})}
   function enviarOp(o){
       var directo=!!esperas[o.uid];
       return pedir(o.body,90000).then(function(r){anotaEnCopias(o.body);sacaOp(o.uid);subidos++;resolver(o.uid,r);return paso()},function(e){
         if(e.noSalio)cambiaOp(o.uid,{intentado:0});
         if(/Clave/.test(e.message)){cambiaOp(o.uid,{intentado:0});if(window.pantallaConf)pantallaConf('La clave cambió. Ingresa la nueva. Tus cambios siguen guardados.');throw e}
-        if(e.red){if(!e.noSalio&&REPETIBLES.indexOf(o.body.a)<0)cambiaOp(o.uid,{dudoso:1});throw e}
+        if(e.red){if(!e.noSalio&&REPETIBLES.indexOf(o.body.a)<0)cambiaOp(o.uid,{dudoso:1});return trabado(o,e)}
         if(directo){sacaOp(o.uid);var w=esperas[o.uid];delete esperas[o.uid];w.mal(e)}
         else{cambiaOp(o.uid,{error:e.message,intentado:0});toast('Un cambio no se pudo subir. Toca el aviso para revisarlo.',4000)}
         return paso()})}
@@ -154,7 +167,7 @@ function verPendientes(){
   if(!c.length)h+='<p>No hay nada por subir.</p>';
   c.forEach(function(o){
     h+='<div class="cli"><div class="nm">'+esc(o.nombre)+'</div><div class="sub">'+
-      (o.dudoso?'<b style="color:var(--r)">No sé si llegó.</b> Revisa en la planilla antes de reenviar, para no duplicarlo.':o.error?'<b style="color:var(--r)">'+esc(o.error)+'</b>':'Se sube solo cuando haya internet.')+'</div><div class="acts">'+
+      (o.dudoso?'<b style="color:var(--r)">No sé si llegó.</b> Revisa en la planilla antes de reenviar, para no duplicarlo.':o.error?'<b style="color:var(--r)">'+esc(o.error)+'</b>':o.aviso?'Aún no se confirma. <b>'+esc(o.aviso)+'</b>':'Se sube solo cuando haya internet.')+'</div><div class="acts">'+
       (o.dudoso||o.error?'<button class="pri" onclick="reenviar(\''+o.uid+'\')">Reenviar</button>':'')+
       '<button onclick="descartar(\''+o.uid+'\')">'+(o.dudoso?'Ya está, quitar':'Descartar')+'</button></div></div>'});
   h+='<button class="big" onclick="cerrar();subir().then(cargar)">Subir ahora</button><button class="sec" onclick="cerrar()">Cerrar</button>';
