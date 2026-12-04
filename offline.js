@@ -4,7 +4,7 @@ var K_COLA='inmov_cola',K_VER='inmov_ver_';
 var LECTURAS=['datos','semana','resumen','opciones','anamnesis','mesos'];
 /* Si el envío quedó sin respuesta, estas acciones se pueden repetir sin duplicar nada */
 var REPETIBLES=['sesion','deshacer','mover','quitarMover','estado','editarAnamnesis','noTocaba','diaLibre','quitarDiaLibre'];
-var SIN_RED=false,subiendo=null,esperas={};
+var SIN_RED=false,LENTO=false,subiendo=null,esperas={};
 
 function jget(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function cola(){return jget(K_COLA,[])}
@@ -20,8 +20,8 @@ function pedir(body,ms){
   return fetch(CFG.u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b),signal:c?c.signal:undefined})
     .then(function(r){var st=r.status,u=String(r.url||'').split('/')[2]||'';
       return r.text().then(function(x){try{return JSON.parse(x)}catch(e){throw new Error('Google no devolvió datos (HTTP '+st+' '+u+')')}})})
-    .then(function(j){clearTimeout(t);if(!j.ok){var e=new Error(j.error);e.detalle='El script respondió: '+j.error;if(/lock|timeout|time out|too many|demasiad|servic/i.test(j.error))e.red=1;throw e}SIN_RED=false;return j.data},
-      function(x){clearTimeout(t);SIN_RED=true;var e=new Error('Sin internet');e.red=1;
+    .then(function(j){clearTimeout(t);if(!j.ok){var e=new Error(j.error);e.detalle='El script respondió: '+j.error;if(/lock|timeout|time out|too many|demasiad|servic/i.test(j.error))e.red=1;throw e}SIN_RED=false;LENTO=false;return j.data},
+      function(x){clearTimeout(t);LENTO=!!x&&x.name==='AbortError';SIN_RED=!LENTO;var e=new Error('Sin internet');e.red=1;
         e.detalle=x&&x.name==='AbortError'?'Google tardó demasiado en responder':String(x&&x.message||x);throw e})}
 
 /* ---------- Copia de lo leído ---------- */
@@ -65,7 +65,7 @@ function api(body){
   if(body.a==='ping')return pedir(body,20000);
   if(LECTURAS.indexOf(body.a)>=0){
     var guardada=copiaDe(body);
-    return pedir(body,guardada?20000:60000).then(function(d){guardaCopia(body,d);pintaEstado();return conPendientes(body,JSON.parse(JSON.stringify(d)))})
+    return pedir(body,guardada?45000:90000).then(function(d){guardaCopia(body,d);pintaEstado();return conPendientes(body,JSON.parse(JSON.stringify(d)))})
       .catch(function(e){pintaEstado();if(!e.red)throw e;
         if(guardada){var d=conPendientes(body,guardada);if(d&&typeof d==='object')d._guardado=1;return d}
         throw new Error(body.a==='mesos'?'Para buscar el MESO necesitas internet':'Sin internet y no hay una copia guardada de esta pantalla')})}
@@ -156,9 +156,11 @@ function pintaEstado(){
   var e=$('sync');if(!e)return;
   var c=cola(),rev=c.filter(function(o){return o.error||o.dudoso}).length,n=c.length-rev,p=[];
   var sin=SIN_RED||navigator.onLine===false;
+  var lento=!sin&&LENTO;
   if(sin)p.push('Sin internet');
+  if(lento)p.push('Google está lento');
   if(n)p.push(n+(n===1?' cambio guardado':' cambios guardados')+' por subir');
-  else if(sin)p.push('ves lo guardado');
+  else if(sin||lento)p.push('ves lo guardado');
   if(rev)p.push(rev+' por revisar');
   e.textContent=p.join(' · ');e.className=p.length?(rev?'on rev':'on'):''}
 
@@ -184,7 +186,7 @@ function preparar(){
   pasos.push({a:'semana',fecha:iso(new Date())},{a:'opciones'});
   pasos.reduce(function(p,b){return p.then(function(){return pedir(b).then(function(d){guardaCopia(b,d)})})},Promise.resolve()).catch(function(){preparado=0})}
 
-window.addEventListener('online',function(){SIN_RED=false;pintaEstado();subir()});
+window.addEventListener('online',function(){SIN_RED=false;LENTO=false;pintaEstado();subir()});
 window.addEventListener('offline',pintaEstado);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)subir()});
 setInterval(function(){if(!document.hidden&&cola().some(function(o){return !o.error&&!o.dudoso}))subir()},30000);

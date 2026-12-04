@@ -212,7 +212,7 @@ function refrescar(){var b=document.querySelector('.ref');if(b)b.className='ref 
   if(vista==='sem'){cargarSem();setTimeout(function(){fin('Actualizado')},900);return}
   if(vista==='mes'){cargarMes();setTimeout(function(){fin('Actualizado')},900);return}
   if(vista==='hoy')$('main').innerHTML='<div class="carga">Actualizando…</div>';
-  var f0=iso(fecha);api({a:'datos',fecha:f0}).then(function(d){if(f0===iso(fecha)){D=limpiar(d);if(vista!=='nue')pintar();else{var n=D.alertas.length;$('nb').innerHTML=n?'<span class="badge">'+n+'</span>':''}}fin(d._guardado?'Sin internet: ves lo guardado':'Actualizado');subir()})
+  var f0=iso(fecha);api({a:'datos',fecha:f0}).then(function(d){if(f0===iso(fecha)){D=limpiar(d);if(vista!=='nue')pintar();else{var n=D.alertas.length;$('nb').innerHTML=n?'<span class="badge">'+n+'</span>':''}}fin(d._guardado?(LENTO?'Google está lento':'Sin internet')+': ves lo guardado':'Actualizado');subir()})
   .catch(function(e){fin('Sin conexión: '+e.message);if(vista==='hoy')pintar()})}
 /* Avisos que no quieres ver: "Preparar cierre" del bloque */
 function limpiar(d){if(!d||!d.alertas)return d;
